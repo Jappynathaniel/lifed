@@ -2,14 +2,15 @@
 {% block title %}Your year {{ k.year }}{% endblock %}
 {% block body %}
 {% if mode == 'link' %}{% include "_link_bar.html" %}{% else %}{% include "_top.html" %}{% endif %}
-<header class="cover"><div class="wrap">
-  <p class="by">Your year</p>
-  <h1>{{ k.year }}</h1>
-  <p class="intro">{{ story.title }}{% if story.byline %}, by {{ story.byline }}{% endif %}</p>
-  {% if k.moment_count %}<p class="intro">{{ k.moment_count }} moments, {{ k.photo_count }} photos{% if k.video_count %} and {{ k.video_count }} video{{ "s" if k.video_count != 1 }}{% endif %} across {{ k.by_chapter|length }} chapter{{ 's' if k.by_chapter|length != 1 }}{% if k.busiest %}. {{ k.busiest }} was the fullest month{% endif %}.</p>{% endif %}
-</div></header>
-<main class="wrap story">
-  {% if k.picks %}<div class="strip">{% for p in k.picks[:6] %}<img src="{{ photo_base }}/{{ p.id }}" alt="">{% endfor %}</div>{% endif %}
+<main class="col">
+  <section class="hero{% if not k.picks %} plain{% endif %}">
+    {% if k.picks %}<img src="{{ photo_base }}/{{ k.picks[0].id }}" alt="">{% endif %}
+    <div class="over"><span class="k">Your year</span><h1>{{ k.year }}</h1></div>
+  </section>
+  <p class="summary">{{ story.title }}{% if story.byline %} · {{ story.byline }}{% endif %}{% if k.moment_count %}<br>{{ k.moment_count }} moments, {{ k.photo_count }} photos{% if k.video_count %}, {{ k.video_count }} video{{ "s" if k.video_count != 1 }}{% endif %}{% if k.busiest %}. {{ k.busiest }} was the fullest month{% endif %}.{% endif %}</p>
+
+  {% set g = k.picks[1:10] %}{% set g = g[:(g|length // 3) * 3] %}
+  {% if g %}<div class="grid">{% for p in g %}<img src="{{ photo_base }}/{{ p.id }}" alt="" loading="lazy">{% endfor %}</div>{% endif %}
 
   {% if k.first %}
   <div class="chapter"><span class="n">{{ k.first.created_at.day }} {{ k.first.created_at.strftime('%B') }}</span><h2>Where the year started</h2></div>
@@ -18,19 +19,17 @@
 
   {% for ch, ms in k.by_chapter.items() %}
   <div class="chapter"><span class="n">Chapter</span><h2>{{ ch }}</h2></div>
-  <div class="chapter-row">
-    {% if k.covers[ch] %}<img src="{{ photo_base }}/{{ k.covers[ch].id }}" alt="">{% endif %}
-    <ul>{% for m in ms %}<li>{{ (m.caption.split('\n')[0])[:120] }}</li>{% endfor %}</ul>
-  </div>
+  {% if k.covers[ch] %}<img class="ch-cover" src="{{ photo_base }}/{{ k.covers[ch].id }}" alt="">{% endif %}
+  <ul class="lines">{% for m in ms %}<li>{{ (m.caption.split('\n')[0])[:120] }}</li>{% endfor %}</ul>
   {% endfor %}
 
   {% if k.soundtrack %}
   <div class="chapter"><span class="n">Alongside</span><h2>The soundtrack</h2></div>
-  <ul class="alongside">{% for m in k.soundtrack %}<li>{{ m.song_title }}</li>{% endfor %}</ul>
+  <ul class="lines">{% for m in k.soundtrack %}<li>{{ m.song_title }}</li>{% endfor %}</ul>
   {% endif %}
   {% for kind, ms in k.imported.items() %}
   <div class="chapter"><span class="n">Alongside</span><h2>{{ kind }}</h2></div>
-  <ul class="alongside">{% for m in ms %}<li>{{ m.caption.split('\n')[0] }}</li>{% endfor %}</ul>
+  <ul class="lines">{% for m in ms %}<li>{{ m.caption.split('\n')[0] }}</li>{% endfor %}</ul>
   {% endfor %}
 
   {% if k.last and k.last != k.first %}

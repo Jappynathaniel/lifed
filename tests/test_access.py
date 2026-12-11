@@ -43,7 +43,8 @@ def sign_in(app, s, email):
 
 def csrf(c):
     # owner lands on /me; an invited guest is sent on to the story page
-    return re.search(r'name="csrf" value="([^"]+)"', c.get("/me", follow_redirects=True).text).group(1)
+    m = re.search(r'name="csrf" value="([^"]+)"', c.get("/me", follow_redirects=True).text)
+    return (m or re.search(r'name="csrf" value="([^"]+)"', c.get("/me/settings").text)).group(1)
 
 
 def jpeg_with_gps(color="red"):
@@ -168,7 +169,7 @@ def test_secret_link_works_rotates_and_turns_off(env):
     add_moment(owner, "Shared sunrise")
     add_moment(owner, "Secret draft", visibility="me")
     owner.post("/me/link", data={"csrf": csrf(owner), "action": "new"})
-    link1 = re.search(r"/v/([\w-]+)", owner.get("/me").text).group(0)
+    link1 = re.search(r"/v/([\w-]+)", owner.get("/me/settings").text).group(0)
     anon = client(app)
     page = anon.get(link1)
     assert page.status_code == 200 and "Shared sunrise" in page.text and "Secret draft" not in page.text
@@ -177,7 +178,7 @@ def test_secret_link_works_rotates_and_turns_off(env):
     assert "Leave" not in page.text  # link visitors can't leave notes
     owner.post("/me/link", data={"csrf": csrf(owner), "action": "new"})
     assert anon.get(link1).status_code == 404 and anon.get(photo).status_code == 404
-    link2 = re.search(r"/v/([\w-]+)", owner.get("/me").text).group(0)
+    link2 = re.search(r"/v/([\w-]+)", owner.get("/me/settings").text).group(0)
     assert anon.get(link2).status_code == 200
     owner.post("/me/link", data={"csrf": csrf(owner), "action": "off"})
     assert anon.get(link2).status_code == 404
@@ -315,7 +316,7 @@ LETTERBOXD_RSS = b"""<?xml version="1.0"?><rss version="2.0"><channel><title>Let
 def connect_feed(app, owner, url="https://letterboxd.com/me/rss/"):
     app.state.fetch_feed = lambda u: LETTERBOXD_RSS
     assert owner.post("/me/feeds", data={"csrf": csrf(owner), "url": url}).status_code == 303
-    fid = re.search(r"/me/feeds/([^/]+)/pull", owner.get("/me").text).group(1)
+    fid = re.search(r"/me/feeds/([^/]+)/pull", owner.get("/me/settings").text).group(1)
     return fid
 
 
@@ -518,7 +519,22 @@ def test_pages_use_the_stylesheet_and_allow_no_inline_style(env):
     assert "unsafe-inline" not in csp and "style-src 'self'" in csp
     assert 'href="/static/lifed.css"' in page.text and "style=" not in page.text
     css = c.get("/static/lifed.css")
-    assert css.status_code == 200 and "--color-cover" in css.text
+    assert css.status_code == 200 and "--ink" in css.text
     owner = sign_in(app, s, OWNER)
     add_moment(owner)
-    assert "style=" not in owner.get("/me").text
+    for path in ("/me", "/me/new", "/me/settings"):
+        assert "style=" not in owner.get(path).text
+
+
+def test_new_and_settings_pages_are_the_owners_alone(env):
+    app, s = env
+    owner = sign_in(app, s, OWNER)
+    assert 'action="/me/moments"' in owner.get("/me/new").text
+    settings = owner.get("/me/settings").text
+    assert 'action="/me/people/invite"' in settings and 'action="/me/feeds"' in settings
+    home = owner.get("/me").text
+    assert 'href="/me/new"' in home and 'action="/me/people/invite"' not in home
+    stranger, _ = outsider(app, s, owner)
+    for path in ("/me/new", "/me/settings"):
+        assert stranger.get(path).status_code == 404
+        assert client(app).get(path).status_code == 404

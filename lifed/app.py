@@ -241,16 +241,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if st is None:
             return landing(request, sess)
         chapters, photos, notes = load_story(st, True, sess.email)
+        request.state.spotify_player = bool(st.songs_inline)
+        return TEMPLATES.TemplateResponse(request, "me.html", ctx(
+            sess, story=st, chapters=chapters, photos=photos, notes=notes, mode="owner",
+            years=years_of(st, True), year_base="/me/year", photo_base="/ph"))
+
+    @app.get("/me/new", response_class=HTMLResponse)
+    def me_new(request: Request):
+        sess = current(request)
+        st = own_story(sess.email) if sess else None
+        if st is None:
+            return not_found(request)
+        chapters, _, _ = load_story(st, True, sess.email)
+        return TEMPLATES.TemplateResponse(request, "new.html", ctx(
+            sess, story=st, last_chapter=chapters[-1][0] if chapters else ""))
+
+    @app.get("/me/settings", response_class=HTMLResponse)
+    def me_settings(request: Request):
+        sess = current(request)
+        st = own_story(sess.email) if sess else None
+        if st is None:
+            return not_found(request)
         with DB() as db:
             grants = db.scalars(select(Grant).where(Grant.story_id == st.id).order_by(Grant.created_at)).all()
             my_feeds = db.scalars(select(Feed).where(Feed.story_id == st.id)).all()
-        last_chapter = chapters[-1][0] if chapters else ""
-        request.state.spotify_player = bool(st.songs_inline)
-        return TEMPLATES.TemplateResponse(request, "me.html", ctx(
-            sess, story=st, chapters=chapters, photos=photos, notes=notes, grants=grants,
-            feeds=my_feeds, last_chapter=last_chapter, mode="owner",
-            years=years_of(st, True), year_base="/me/year",
-            link_url=f"{s.base_url}/v/{st.link_token}" if st.link_token else None, photo_base="/ph"))
+        return TEMPLATES.TemplateResponse(request, "settings.html", ctx(
+            sess, story=st, grants=grants, feeds=my_feeds,
+            link_url=f"{s.base_url}/v/{st.link_token}" if st.link_token else None))
 
     @app.post("/me/story")
     def edit_story(request: Request, csrf: str = Form(""), title: str = Form(""), byline: str = Form(""),
@@ -266,7 +283,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             st.title, st.byline, st.intro = (title.strip()[:120] or "My story"), byline.strip()[:80], intro[:2000]
             st.songs_inline = songs_inline == "on"
             db.commit()
-        return back("/me")
+        return back("/me/settings")
 
     @app.post("/me/moments")
     async def add_moment(request: Request):
@@ -410,7 +427,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # Says nothing about the story: no title, no photos, no link to it.
             send_email(e, "Someone shared something with you",
                        f"You've been invited to a private story.\nSign in with this email address at:\n{s.base_url}/")
-        return back("/me")
+        return back("/me/settings")
 
     @app.post("/me/people/remove")
     def remove(request: Request, csrf: str = Form(""), email: str = Form(...)):
@@ -423,7 +440,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with DB() as db:
             db.execute(delete(Grant).where(Grant.story_id == st.id, Grant.email == norm_email(email)))
             db.commit()
-        return back("/me")
+        return back("/me/settings")
 
     @app.post("/me/link")
     def set_link(request: Request, csrf: str = Form(""), action: str = Form("new")):
@@ -438,7 +455,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             st = db.get(Story, st.id)
             st.link_token = secrets.token_urlsafe(24) if action == "new" else None
             db.commit()
-        return back("/me")
+        return back("/me/settings")
 
     # -------- Your year: a yearly look back, built from the story itself
     KINDS = {"Letterboxd": "Films", "Goodreads": "Books"}
@@ -529,7 +546,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with DB() as db:
             db.add(Feed(story_id=st.id, url=url.strip(), source=source))
             db.commit()
-        return back("/me#activity")
+        return back("/me/settings#activity")
 
     def owned_feed(sess, feed_id) -> Feed | None:
         if not sess:
@@ -549,7 +566,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with DB() as db:
             db.execute(delete(Feed).where(Feed.id == feed_id))
             db.commit()
-        return back("/me#activity")
+        return back("/me/settings#activity")
 
     @app.post("/me/feeds/{feed_id}/pull")
     def pull_feed(request: Request, feed_id: str, csrf: str = Form("")):
@@ -573,7 +590,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                               link_url=it["link"], shared=False, created_at=it["when"] or now()))
             db.get(Feed, f.id).last_pulled = now()
             db.commit()
-        return back("/me#activity")
+        return back("/me/settings#activity")
 
     # -------- visiting someone's story
     @app.get("/shared")

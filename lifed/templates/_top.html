@@ -1,5 +1,8 @@
-{# Bar: where you are, and your one way out. Owner gets their sections; guests get nothing to manage. #}
-<nav class="bar" aria-label="Lifed">
-  {% if is_owner %}<a class="mark" href="/me">Lifed</a>{% else %}<span class="mark">Lifed</span>{% endif %}
-  {% if viewer %}<form class="inline" method="post" action="/logout">{% if is_owner %}<a href="/me#people">Your people</a> · {% endif %}<input type="hidden" name="csrf" value="{{ csrf }}"><button class="link">Sign out</button></form>{% endif %}
-</nav>
+{# Bar: where you are, and one or two ways onward. Owner: New, Settings. Guest: Sign out. #}
+<header class="bar"><div class="col">
+  {% if is_owner %}<a class="wordmark" href="/me">Lifed</a>{% else %}<span class="wordmark">Lifed</span>{% endif %}
+  {% if viewer %}<nav aria-label="Lifed">
+    {% if is_owner %}<a href="/me/new"><span class="plus" aria-hidden="true">+</span>New</a><a class="quiet" href="/me/settings">Settings</a>
+    {% else %}<form class="inline" method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="quiet">Sign out</button></form>{% endif %}
+  </nav>{% endif %}
+</div></header>

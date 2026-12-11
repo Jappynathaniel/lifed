@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Settings · Lifed{% endblock %}
+{% block body %}
+{% include "_top.html" %}
+<main class="page col">
+  <h1>Settings</h1>
+
+  <section class="group" id="people" aria-labelledby="people-h">
+    <h2 id="people-h">Your people</h2>
+    <p>Only these people can open your story. They sign in with this email.</p>
+    <form method="post" action="/me/people/invite" class="row">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="text" name="emails" placeholder="name@example.com" required aria-label="Emails to invite, separated by commas">
+      <button>Invite</button>
+    </form>
+    <ul class="list">
+      {% for g in grants %}
+      <li><span>{{ g.email }}</span>
+        <form method="post" action="/me/people/remove"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="email" value="{{ g.email }}"><button class="danger">Remove</button></form></li>
+      {% else %}<li class="empty">Nobody yet. Your story is yours alone until you invite someone.</li>{% endfor %}
+    </ul>
+  </section>
+
+  <section class="group" id="link" aria-labelledby="link-h">
+    <h2 id="link-h">Private link</h2>
+    {% if link_url %}
+      <p>Anyone with this link sees your shared moments without signing in. They can't leave notes. A new link stops the old one.</p>
+      <code>{{ link_url }}</code>
+    {% else %}<p>Off. Turn it on for someone who won't sign in.</p>{% endif %}
+    <div class="row">
+      <form method="post" action="/me/link"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="new"><button class="text">{% if link_url %}Make a new link{% else %}Turn on a private link{% endif %}</button></form>
+      {% if link_url %}<form method="post" action="/me/link"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="off"><button class="danger">Turn off</button></form>{% endif %}
+    </div>
+  </section>
+
+  <section class="group" id="activity" aria-labelledby="activity-h">
+    <h2 id="activity-h">Your activity</h2>
+    <p>Paste your Letterboxd or Goodreads RSS link. New films and books arrive as moments only you can see, so you choose what to share.</p>
+    <form method="post" action="/me/feeds" class="row">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="url" name="url" placeholder="https://letterboxd.com/yourname/rss/" required aria-label="Feed link">
+      <button>Connect</button>
+    </form>
+    <ul class="list">
+      {% for f in feeds %}
+      <li><span>{{ f.source }}{% if f.last_pulled %}<span class="help">Checked {{ f.last_pulled.strftime('%d %b, %H:%M') }} UTC</span>{% endif %}</span>
+        <span>
+          <form method="post" action="/me/feeds/{{ f.id }}/pull"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="text">Check now</button></form>
+          <form method="post" action="/me/feeds/{{ f.id }}/remove"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="danger">Disconnect</button></form>
+        </span></li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <section class="group" id="cover" aria-labelledby="cover-h">
+    <h2 id="cover-h">Your story</h2>
+    <form method="post" action="/me/story">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label for="st">Title</label><input id="st" type="text" name="title" value="{{ story.title }}" maxlength="120">
+      <label for="sb">Your name as shown</label><input id="sb" type="text" name="byline" value="{{ story.byline }}" maxlength="80">
+      <label for="si">Intro</label><textarea id="si" name="intro">{{ story.intro }}</textarea>
+      <label class="check"><input type="checkbox" name="songs_inline"{% if story.songs_inline %} checked{% endif %}><span>Play songs inside the story<span class="help">Loads Spotify's player, so Spotify can tell someone opened the page. Off: a song shows as its cover and a link.</span></span></label>
+      <div class="form-end"><button>Save</button></div>
+    </form>
+  </section>
+
+  <section class="group">
+    <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="danger">Sign out</button></form>
+  </section>
+</main>
+{% endblock %}

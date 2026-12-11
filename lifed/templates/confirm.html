@@ -1,2 +1,2 @@
 {% extends "base.html" %}
-{% block body %}<main class="wrap page"><h1>Sign in to Lifed</h1><form method="post" action="/auth/{{ token }}"><p class="actions"><button type="submit">Continue</button></p></form></main>{% endblock %}
+{% block body %}<main class="page col signin"><h1>Sign in to Lifed</h1><form method="post" action="/auth/{{ token }}"><div class="form-end"><button class="block" type="submit">Continue</button></div></form></main>{% endblock %}

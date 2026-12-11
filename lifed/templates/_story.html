@@ -1,47 +1,55 @@
 {# The story. Needs: chapters, photos, notes, mode ('owner'|'guest'|'link'), photo_base, story, csrf #}
 {% for chapter, moments in chapters %}
-  {% if chapter %}<div class="chapter"><span class="n">Chapter {{ loop.index }}</span><h2>{{ chapter }}</h2></div>{% endif %}
+  {% if chapter %}<div class="chapter col"><span class="n">Chapter {{ loop.index }}</span><h2>{{ chapter }}</h2></div>{% endif %}
   {% for m in moments %}
-  <article class="moment{% if mode == 'owner' and not m.shared %} private{% endif %}" id="m-{{ m.id }}">
+  <article class="moment col" id="m-{{ m.id }}">
     {% set ps = photos[m.id] %}
-    {% if ps %}<div class="frame n{{ ps|length }}">{% for p in ps %}{% if p.content_type.startswith("video/") %}<video src="{{ photo_base }}/{{ p.id }}" controls preload="metadata" playsinline></video>{% else %}<img src="{{ photo_base }}/{{ p.id }}" alt="" loading="lazy">{% endif %}{% endfor %}</div>{% endif %}
-    <p class="when">{{ m.created_at.day }} {{ m.created_at.strftime('%B %Y') }}{% if m.source %}<span class="tag">via {{ m.source }}</span>{% endif %}{% if mode == 'owner' and not m.shared %}<span class="tag">Only you</span>{% endif %}</p>
-    {% if m.caption %}<p class="caption">{{ m.caption }}</p>{% endif %}
-    {% if m.song_track %}
-      {% if story.songs_inline %}
-      <iframe class="song-player" src="https://open.spotify.com/embed/track/{{ m.song_track }}" height="80" loading="lazy" referrerpolicy="no-referrer" allow="encrypted-media" title="{{ m.song_title }}"></iframe>
-      {% else %}
-      <a class="song" href="https://open.spotify.com/track/{{ m.song_track }}" rel="noopener noreferrer nofollow" target="_blank">
-        {% if m.cover_id %}<img src="{{ photo_base }}/{{ m.cover_id }}" alt="">{% else %}<span class="disc" aria-hidden="true">♪</span>{% endif %}
-        <span><b>{{ m.song_title }}</b><span class="muted">Play on Spotify</span></span>
-      </a>
+    {% if ps %}<div class="media{% if ps|length == 1 %} one{% endif %}">{% for p in ps %}<figure>{% if p.content_type.startswith("video/") %}<video src="{{ photo_base }}/{{ p.id }}" controls preload="metadata" playsinline></video>{% else %}<img src="{{ photo_base }}/{{ p.id }}" alt="" loading="lazy">{% endif %}{% if ps|length > 1 %}<span class="count">{{ loop.index }}/{{ ps|length }}</span>{% endif %}</figure>{% endfor %}</div>{% endif %}
+    <div class="m-body">
+      <div class="meta">
+        <time datetime="{{ m.created_at.date() }}">{{ m.created_at.day }} {{ m.created_at.strftime('%B %Y') }}</time>
+        {% if m.source %}<span class="tag">via {{ m.source }}</span>{% endif %}
+        {% if mode == 'owner' and not m.shared %}<span class="tag private">Only you</span>{% endif %}
+        {% if mode == 'owner' %}
+        <details class="edit">
+          <summary aria-label="Change this moment">···</summary>
+          <div class="edit-actions">
+            <form method="post" action="/me/moments/{{ m.id }}/visibility"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="text">{% if m.shared %}Keep it to myself{% else %}Share with my people{% endif %}</button></form>
+            <form method="post" action="/me/moments/{{ m.id }}/delete"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="danger">Delete</button></form>
+          </div>
+        </details>
+        {% endif %}
+      </div>
+      {% if m.caption %}<p class="caption">{{ m.caption }}</p>{% endif %}
+      {% if m.song_track %}
+        {% if story.songs_inline %}
+        <iframe class="song-player" src="https://open.spotify.com/embed/track/{{ m.song_track }}" height="80" loading="lazy" referrerpolicy="no-referrer" allow="encrypted-media" title="{{ m.song_title }}"></iframe>
+        {% else %}
+        <a class="song" href="https://open.spotify.com/track/{{ m.song_track }}" rel="noopener noreferrer nofollow" target="_blank">
+          {% if m.cover_id %}<img src="{{ photo_base }}/{{ m.cover_id }}" alt="">{% else %}<span class="disc" aria-hidden="true">♪</span>{% endif %}
+          <span><b>{{ m.song_title }}</b><span class="muted">Spotify</span></span>
+        </a>
+        {% endif %}
       {% endif %}
-    {% endif %}
-    {% if m.link_url %}<p class="out"><a href="{{ m.link_url }}" rel="noopener noreferrer nofollow" target="_blank">{{ m.link_url }}</a></p>{% endif %}
+      {% if m.link_url %}<p class="out"><a href="{{ m.link_url }}" rel="noopener noreferrer nofollow" target="_blank">{{ m.link_url }}</a></p>{% endif %}
 
-    {% if mode == 'owner' %}
-      {% if notes[m.id] %}<div class="notes" aria-label="Notes to you">{% for n in notes[m.id] %}<p><b>{{ n.email }}</b><br>{{ n.text }}</p>{% endfor %}</div>{% endif %}
-      <details class="more">
-        <summary>Change this moment</summary>
-        <div class="actions">
-          <form method="post" action="/me/moments/{{ m.id }}/visibility"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary">{% if m.shared %}Keep it to myself{% else %}Share with my people{% endif %}</button></form>
-          <form method="post" action="/me/moments/{{ m.id }}/delete"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="danger">Delete</button></form>
-        </div>
-      </details>
-    {% elif mode == 'guest' %}
-      {% set mine = notes[m.id][0] if notes[m.id] else None %}
-      <details class="note-form"{% if mine %} open{% endif %}>
-        <summary>{% if mine %}Your note to {{ story.byline or 'them' }}{% else %}Leave {{ story.byline or 'them' }} a note{% endif %}</summary>
-        <form method="post" action="/s/{{ story.id }}/m/{{ m.id }}/note" class="notes">
-          <label class="visually-hidden" for="n-{{ m.id }}">Your note</label>
-          <input type="hidden" name="csrf" value="{{ csrf }}">
-          <textarea id="n-{{ m.id }}" name="text" maxlength="1000">{{ mine.text if mine else '' }}</textarea>
-          <div class="actions"><button>Send</button><span class="muted">Only {{ story.byline or 'they' }} will see it.</span></div>
-        </form>
-      </details>
-    {% endif %}
+      {% if mode == 'owner' %}
+        {% if notes[m.id] %}<div class="notes" aria-label="Notes to you">{% for n in notes[m.id] %}<p><b>{{ n.email }}</b>{{ n.text }}</p>{% endfor %}</div>{% endif %}
+      {% elif mode == 'guest' %}
+        {% set mine = notes[m.id][0] if notes[m.id] else None %}
+        <details class="note-form"{% if mine %} open{% endif %}>
+          <summary>{% if mine %}Your note to {{ story.byline or 'them' }}{% else %}Leave {{ story.byline or 'them' }} a note{% endif %}</summary>
+          <form method="post" action="/s/{{ story.id }}/m/{{ m.id }}/note">
+            <label class="visually-hidden" for="n-{{ m.id }}">Your note</label>
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <textarea id="n-{{ m.id }}" name="text" maxlength="1000">{{ mine.text if mine else '' }}</textarea>
+            <div class="row"><button>Send</button><span class="help">Only {{ story.byline or 'they' }} will see it.</span></div>
+          </form>
+        </details>
+      {% endif %}
+    </div>
   </article>
   {% endfor %}
 {% else %}
-  <p class="end">{% if mode == 'owner' %}Your story starts with your first moment.{% else %}Nothing here yet.{% endif %}</p>
+  <p class="end">{% if mode == 'owner' %}Your story starts with your first moment. <a href="/me/new">Add one</a>.{% else %}Nothing here yet.{% endif %}</p>
 {% endfor %}

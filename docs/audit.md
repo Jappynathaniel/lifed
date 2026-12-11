@@ -22,3 +22,18 @@ The prototype ("Private Stories") worked and was well tested. This repo keeps it
 - RSS imports and the Spotify lookup are tested against stand-ins; the sandbox couldn't reach the real sites.
 - The layout was checked by reading the rendered HTML and the contrast maths, not in a real browser on a phone.
 - No backup or deploy yet; both wait for your yes.
+
+## Design review, December 2026: v1 to v2
+Every screen was rendered at 390px wide and looked at against photo-first apps (Instagram profile and post, VSCO, Glass, Apple Photos Memories). What was wrong with v1, and the principle from [design-principles.md](design-principles.md) behind each fix:
+
+| v1 problem | v2 change | Principle |
+|---|---|---|
+| A sunflower cover filled about 40% of the first screen before any photo | Cover replaced by a three-line profile; the first photo is on screen one | 1. The photo is the interface |
+| Photos sat in a white mat with padding and a print shadow | Media runs edge to edge, no mat, no shadow | 1. The photo is the interface |
+| Composer and four settings panels lived on the home page | Moved to `/me/new` and `/me/settings`; home is only the story | 2. One clear order per screen |
+| Coral italic dates, uppercase coral "CHAPTER 1", "Change this moment" under every moment | Dates and chapter numbers in 13px grey; owner tools behind "···" | 3. De-emphasise before you emphasise |
+| Serif and sans, about eight sizes, bold, italic and uppercase | One sans, four sizes, two weights | 4. A small, fixed type scale |
+| Yellow, coral, paper and red competed with the photos | Greyscale frame; yellow only as the wordmark dot | 5. Colour is the photos' job |
+| Cards, boxes and dashed frames separated things | Space on a 4px grid separates moments; one hairline style | 6. Space groups, lines rarely |
+| "Add a moment" as a grey pill mid-page; settings links buried | "+ New" and "Settings" top right, swipe for more photos with a 1/3 count | 7. Familiar patterns, thumb-sized targets |
+| Your year repeated the yellow block and framed its strip | Opens on a full photo with the year over it; a three-across grid | 1 and 6 |

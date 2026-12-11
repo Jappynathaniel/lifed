@@ -21,6 +21,7 @@ make lint
 
 ## Docs
 - [Product](docs/product.md): principles, non-goals, content and launch guide
+- [Design principles](docs/design-principles.md): the seven rules every screen is checked against, with sources
 - [Design system](docs/design-system.md): tokens, components, what each page carries and why
 - [Integrations](docs/integrations.md): what can be imported now, next, and never, with sources
 - [Architecture](docs/architecture.md): data, access rules, security, threat model, production checklist

@@ -1,14 +1,13 @@
 {% extends "base.html" %}
 {% block body %}
-<header class="cover"><div class="wrap">
+<main class="page col signin">
+  <span class="wordmark">Lifed</span>
   <h1>A private story</h1>
-  <p class="intro">Only invited people can open it.</p>
-</div></header>
-<main class="wrap page">
+  <p class="lede">Only invited people can open it.</p>
   <form method="post" action="/login">
     <label for="email">Your email<span class="help">The one you were invited at. We send a link; there's no password.</span></label>
     <input id="email" type="email" name="email" required autocomplete="email">
-    <p class="actions"><button type="submit">Send me a sign-in link</button></p>
+    <div class="form-end"><button class="block" type="submit">Send me a sign-in link</button></div>
   </form>
 </main>
 {% endblock %}

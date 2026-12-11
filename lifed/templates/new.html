@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}New moment · Lifed{% endblock %}
+{% block body %}
+{% include "_top.html" %}
+<main class="page col">
+  <h1>New moment</h1>
+  <form method="post" action="/me/moments" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label for="photos">Photos and videos<span class="help">Up to 6, and up to 2 videos of 3 minutes. Location and camera details are removed.</span></label>
+    <input id="photos" type="file" name="photos" accept="image/*,video/mp4,video/quicktime,video/webm" multiple>
+    <label for="caption">What happened</label>
+    <textarea id="caption" name="caption"></textarea>
+    <label for="chapter">Chapter<span class="help">Moments with the same chapter sit together.</span></label>
+    <input id="chapter" type="text" name="chapter" value="{{ last_chapter }}" maxlength="80">
+    <label for="song">Song<span class="help">Optional. In Spotify: Share, then Copy song link.</span></label>
+    <input id="song" type="url" name="song_url" placeholder="https://open.spotify.com/track/…">
+    <label for="link">Link<span class="help">Optional.</span></label>
+    <input id="link" type="url" name="link_url" placeholder="https://">
+    <label for="vis">Who sees it</label>
+    <select id="vis" name="visibility"><option value="shared">My people</option><option value="me">Only me, for now</option></select>
+    <div class="form-end"><button class="block" type="submit">Add to my story</button></div>
+  </form>
+</main>
+{% endblock %}

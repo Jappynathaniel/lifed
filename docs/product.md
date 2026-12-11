@@ -17,7 +17,7 @@ One owner (you) and a small list of people you invite by email. A second owner i
 Chat, comments threads, reactions, discovery, usernames, public profiles, ads, analytics, push notifications, an algorithm.
 
 ## Screens
-See the page map in design-system.md. In short: your home (story + composer + 4 settings), a guest's view of your story, the private-link view, Your year, sign-in.
+See the page map in design-system.md. In short: your home (the story), New moment, Settings, a guest's view of your story, the private-link view, Your year, sign-in.
 
 ## Your year
 A look-back per calendar year: a strip of photos, each chapter with a cover and its moments, the soundtrack, what you watched and read, and where the year started and ended. Guests see the version built only from what you shared.
