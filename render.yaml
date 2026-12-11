@@ -1,0 +1,26 @@
+# Render Blueprint for Lifed: one free web service built from the Dockerfile.
+# Data and media live in Supabase, so nothing is lost when Render restarts or sleeps the service.
+# Setup steps: docs/deploy.md
+services:
+  - type: web
+    name: lifed
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /robots.txt
+    autoDeploy: true
+    envVars:
+      - key: LIFED_OWNER_EMAIL       # the only person who posts; use the email of your Supabase account
+        sync: false
+      - key: LIFED_DATABASE_URL      # Supabase: Connect, Session pooler connection string, with your DB password
+        sync: false
+      - key: SUPABASE_URL            # Supabase: Project Settings, API, Project URL
+        sync: false
+      - key: SUPABASE_ANON_KEY       # Supabase: publishable (or anon) key
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY  # Supabase: secret (or service_role) key. Server only.
+        sync: false
+      - key: LIFED_SECURE_COOKIES
+        value: "1"
+      - key: LIFED_SHARING           # "on" when you're ready to invite friends
+        value: "off"

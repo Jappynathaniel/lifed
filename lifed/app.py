@@ -14,11 +14,11 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from PIL import UnidentifiedImageError
-from sqlalchemy import create_engine, delete, select
+from sqlalchemy import create_engine, delete, inspect, select
 from sqlalchemy.orm import sessionmaker
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
@@ -26,9 +26,21 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from lifed import feeds as feedlib
 from lifed import songs as songlib
-from lifed.config import LOGIN_RATE, LOGIN_TTL, MAX_IMAGE_BYTES, MAX_MEDIA, MAX_VIDEO_BYTES, MAX_VIDEOS, SESSION_TTL, Settings
+from lifed.config import (
+    LOGIN_RATE,
+    LOGIN_TTL,
+    MAX_IMAGE_BYTES,
+    MAX_MEDIA,
+    MAX_VIDEO_BYTES,
+    MAX_VIDEOS,
+    SESSION_TTL,
+    Settings,
+    sqlalchemy_url,
+)
 from lifed.media import NotAVideo, clean_image, clean_video, looks_like_video
 from lifed.models import Base, Feed, Grant, Imported, LoginToken, Moment, Note, Photo, Story, UserSession
+from lifed.storage import LocalStore, SupabaseStore
+from lifed.supa_auth import SupabaseAuth
 from lifed.util import EMAIL_RE, new_id, norm_email, now, sha
 
 HERE = Path(__file__).parent
@@ -45,14 +57,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     media_dir = Path(s.media_dir)
     media_dir.mkdir(parents=True, exist_ok=True)
 
-    engine = create_engine(s.database_url,
-                           connect_args={"check_same_thread": False} if s.database_url.startswith("sqlite") else {})
-    Base.metadata.create_all(engine)
+    sqlite = s.database_url.startswith("sqlite")
+    engine = create_engine(sqlalchemy_url(s.database_url), pool_pre_ping=True,
+                           connect_args={"check_same_thread": False} if sqlite else {})
+    if sqlite:
+        Base.metadata.create_all(engine)
+    elif not inspect(engine).has_table("stories"):
+        # On Postgres the tables, row level security and the media bucket come from supabase/migrations.
+        raise RuntimeError("The database has no Lifed tables. Run supabase/migrations/0001_lifed.sql in Supabase's SQL editor first.")
+    if s.supabase and not (s.supabase_anon_key and s.supabase_service_key):
+        raise ValueError("With SUPABASE_URL set, also set SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY.")
+    store = (SupabaseStore(s.supabase_url, s.supabase_service_key, s.supabase_bucket, media_dir) if s.supabase
+             else LocalStore(media_dir))
+    supa = SupabaseAuth(s.supabase_url, s.supabase_anon_key) if s.supabase else None
+    media_origin = (" " + s.supabase_url) if s.supabase else ""
     DB = sessionmaker(engine, expire_on_commit=False)
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)  # no public API docs
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
     app.state.settings = s
+    app.state.store, app.state.supa = store, supa  # tests swap in fakes
 
     def send_email(to: str, subject: str, body: str) -> None:
         """Prototype mailer: prints to the terminal. Swap for Resend, SES or SMTP in production."""
@@ -93,6 +117,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return None
         if sess.email == story.owner_email:
             return "owner"
+        if not s.sharing:
+            return None
         with DB() as db:
             return "guest" if db.get(Grant, (story.id, sess.email)) else None
 
@@ -125,7 +151,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     def ctx(sess: UserSession | None, **extra) -> dict:
         return {"viewer": sess, "csrf": sess.csrf if sess else "",
-                "is_owner": bool(sess) and sess.email == s.owner_email, **extra}
+                "is_owner": bool(sess) and sess.email == s.owner_email, "sharing": s.sharing, **extra}
 
     def the_story() -> Story | None:
         with DB() as db:
@@ -151,7 +177,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["X-Frame-Options"] = "DENY"
         resp.headers["Content-Security-Policy"] = (
-            "default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; "
+            f"default-src 'self'; img-src 'self'{media_origin}; media-src 'self'{media_origin}; style-src 'self'; script-src 'none'; "
             "form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
             + ("; frame-src https://open.spotify.com" if getattr(request.state, "spotify_player", False) else "")
         )
@@ -188,21 +214,62 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             recent = db.scalars(select(LoginToken).where(LoginToken.email == email,
                                                          LoginToken.created_at > now() - LOGIN_TTL)).all()
             st = db.scalar(select(Story).where(Story.owner_email == s.owner_email))
-            allowed = email == s.owner_email or (st is not None and db.get(Grant, (st.id, email)) is not None)
+            allowed = email == s.owner_email or (s.sharing and st is not None and db.get(Grant, (st.id, email)) is not None)
             # Same answer either way, so nobody can test which emails are on the list.
             if allowed and EMAIL_RE.match(email) and len(recent) < LOGIN_RATE:
                 token = secrets.token_urlsafe(32)
-                db.add(LoginToken(token_hash=sha(token), email=email, expires_at=now() + LOGIN_TTL))
+                db.add(LoginToken(token_hash=sha(token), email=email, expires_at=now() + LOGIN_TTL, used=bool(supa)))
                 db.commit()
-                send_email(email, "Your sign-in link",
-                           f"Open this link within 15 minutes to sign in:\n{s.base_url}/auth/{token}\n\n"
-                           "If you didn't ask for it, ignore this email.")
+                if app.state.supa:
+                    try:  # Supabase sends the email; its link comes back to /auth/confirm
+                        app.state.supa.send_link(email, f"{s.base_url}/auth/confirm")
+                    except Exception:
+                        pass  # same page either way; the owner can try again
+                else:
+                    send_email(email, "Your sign-in link",
+                               f"Open this link within 15 minutes to sign in:\n{s.base_url}/auth/{token}\n\n"
+                               "If you didn't ask for it, ignore this email.")
         return TEMPLATES.TemplateResponse(request, "check_email.html", ctx(None))
+
+    def start_session(email: str) -> RedirectResponse:
+        raw = secrets.token_urlsafe(32)
+        with DB() as db:
+            db.add(UserSession(token_hash=sha(raw), email=email, csrf=secrets.token_urlsafe(16),
+                               expires_at=now() + SESSION_TTL))
+            db.commit()
+        resp = back("/")  # the landing sends the owner to /me and guests to the story
+        resp.set_cookie("lifed_session", raw, httponly=True, secure=s.secure_cookies, samesite="lax",
+                        max_age=int(SESSION_TTL.total_seconds()), path="/")
+        return resp
+
+    def may_sign_in(email: str) -> bool:
+        if email == s.owner_email:
+            return True
+        st = the_story()
+        with DB() as db:
+            return s.sharing and st is not None and db.get(Grant, (st.id, email)) is not None
+
+    # Supabase's email links land here: /auth/confirm?token_hash=...&type=email
+    @app.get("/auth/confirm", response_class=HTMLResponse)
+    def supa_confirm(request: Request, token_hash: str = "", type: str = "email"):
+        if not app.state.supa:
+            return not_found(request)
+        return TEMPLATES.TemplateResponse(request, "confirm.html", ctx(None, action="/auth/confirm",
+                                                                       token_hash=token_hash, kind=type))
+
+    @app.post("/auth/confirm")
+    def supa_consume(request: Request, token_hash: str = Form(""), kind: str = Form("email")):
+        if not app.state.supa:
+            return not_found(request)
+        email = norm_email(app.state.supa.verify(token_hash, kind) or "")
+        if not email or not may_sign_in(email):
+            return TEMPLATES.TemplateResponse(request, "link_expired.html", ctx(None), status_code=400)
+        return start_session(email)
 
     @app.get("/auth/{token}", response_class=HTMLResponse)
     def auth_confirm(request: Request, token: str):
         # Opening the link does nothing: mail scanners that pre-open links can't use or burn it.
-        return TEMPLATES.TemplateResponse(request, "confirm.html", ctx(None, token=token))
+        return TEMPLATES.TemplateResponse(request, "confirm.html", ctx(None, action=f"/auth/{token}"))
 
     @app.post("/auth/{token}")
     def auth_consume(request: Request, token: str):
@@ -211,14 +278,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if not lt or lt.used or lt.expires_at < now():
                 return TEMPLATES.TemplateResponse(request, "link_expired.html", ctx(None), status_code=400)
             lt.used = True
-            raw = secrets.token_urlsafe(32)
-            db.add(UserSession(token_hash=sha(raw), email=lt.email, csrf=secrets.token_urlsafe(16),
-                               expires_at=now() + SESSION_TTL))
             db.commit()
-        resp = back("/")  # the landing sends the owner to /me and guests to the story
-        resp.set_cookie("lifed_session", raw, httponly=True, secure=s.secure_cookies, samesite="lax",
-                        max_age=int(SESSION_TTL.total_seconds()), path="/")
-        return resp
+            email = lt.email
+        if not may_sign_in(email):
+            return TEMPLATES.TemplateResponse(request, "link_expired.html", ctx(None), status_code=400)
+        return start_session(email)
 
     @app.post("/logout")
     def logout(request: Request, csrf: str = Form("")):
@@ -311,7 +375,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         def fail(msg: str) -> PlainTextResponse:
             for name, _ in saved:
-                (media_dir / name).unlink(missing_ok=True)
+                store.delete(name)
             return PlainTextResponse(msg, status_code=400)
 
         videos = 0
@@ -331,7 +395,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         tmp.write(chunk)
                     tmp.flush()
                     try:
-                        saved.append(await run_in_threadpool(clean_video, Path(tmp.name), media_dir))
+                        name, ctype = await run_in_threadpool(clean_video, Path(tmp.name), media_dir)
+                        await run_in_threadpool(store.put, name, media_dir / name, ctype)
+                        saved.append((name, ctype))
                     except (NotAVideo, subprocess.TimeoutExpired) as e:
                         return fail(str(e) or "One of the files isn't a video we can read")
             else:
@@ -344,6 +410,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     return fail("One of the files isn't a photo or video we can read")
                 name = new_id() + ext
                 (media_dir / name).write_bytes(data)
+                await run_in_threadpool(store.put, name, media_dir / name, ctype)
                 saved.append((name, ctype))
         song_title, cover = None, None
         if song:
@@ -353,6 +420,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     data, ext, ctype = clean_image(cover_bytes)
                     cover = (new_id() + ext, ctype)
                     (media_dir / cover[0]).write_bytes(data)
+                    await run_in_threadpool(store.put, cover[0], media_dir / cover[0], ctype)
                 except (UnidentifiedImageError, OSError):
                     cover = None
         with DB() as db:
@@ -398,7 +466,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return PlainTextResponse("Bad form token", status_code=403)
         with DB() as db:
             for p in db.scalars(select(Photo).where(Photo.moment_id == moment_id)).all():
-                (media_dir / p.filename).unlink(missing_ok=True)
+                store.delete(p.filename)
             db.execute(delete(Photo).where(Photo.moment_id == moment_id))
             db.execute(delete(Note).where(Note.moment_id == moment_id))
             db.execute(delete(Moment).where(Moment.id == moment_id))
@@ -409,6 +477,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/me/people/invite")
     def invite(request: Request, csrf: str = Form(""), emails: str = Form(...)):
         sess = current(request)
+        if not s.sharing:
+            return not_found(request)
         if not csrf_ok(sess, csrf):
             return PlainTextResponse("Bad form token", status_code=403)
         st = own_story(sess.email)
@@ -423,7 +493,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             for e in new:
                 db.add(Grant(story_id=st.id, email=e))
             db.commit()
-        for e in new:
+        for e in new if not app.state.supa else []:  # on Supabase you tell them yourself; Supabase emails only sign-in links
             # Says nothing about the story: no title, no photos, no link to it.
             send_email(e, "Someone shared something with you",
                        f"You've been invited to a private story.\nSign in with this email address at:\n{s.base_url}/")
@@ -446,6 +516,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def set_link(request: Request, csrf: str = Form(""), action: str = Form("new")):
         """'new' makes a fresh secret link (the old one stops working); 'off' turns links off."""
         sess = current(request)
+        if not s.sharing and action == "new":
+            return not_found(request)
         if not csrf_ok(sess, csrf):
             return PlainTextResponse("Bad form token", status_code=403)
         st = own_story(sess.email)
@@ -524,7 +596,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/v/{link_token}/year/{year}", response_class=HTMLResponse)
     def link_year(request: Request, link_token: str, year: int):
         with DB() as db:
-            st = db.scalar(select(Story).where(Story.link_token == link_token)) if link_token else None
+            st = (db.scalar(select(Story).where(Story.link_token == link_token)) if s.sharing else None) if link_token else None
         data = year_data(st, False, year) if st else None
         if not data:
             return not_found(request)
@@ -617,7 +689,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/v/{link_token}", response_class=HTMLResponse)
     def view_by_link(request: Request, link_token: str):
         with DB() as db:
-            st = db.scalar(select(Story).where(Story.link_token == link_token)) if link_token else None
+            st = (db.scalar(select(Story).where(Story.link_token == link_token)) if s.sharing else None) if link_token else None
         if not st:
             return not_found(request)
         chapters, photos, notes = load_story(st, False, None)
@@ -632,8 +704,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             m = db.get(Moment, p.moment_id) if p else None
         if not p or not story or m.story_id != story.id or (not owner and not m.shared):
             return not_found(request)
-        return FileResponse(media_dir / p.filename, media_type=p.content_type,
-                            headers={"Cache-Control": "private, no-store"})
+        return store.response(p.filename, p.content_type)
 
     @app.get("/ph/{photo_id}")
     def own_photo(request: Request, photo_id: str):
@@ -656,7 +727,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/v/{link_token}/ph/{photo_id}")
     def link_photo(request: Request, link_token: str, photo_id: str):
         with DB() as db:
-            st = db.scalar(select(Story).where(Story.link_token == link_token))
+            st = (db.scalar(select(Story).where(Story.link_token == link_token)) if s.sharing else None)
         return serve_photo(request, photo_id, st, False)
 
     @app.post("/s/{story_id}/m/{moment_id}/note")

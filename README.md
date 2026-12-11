@@ -11,7 +11,7 @@ cp .env.example .env     # put your email in LIFED_OWNER_EMAIL
 make setup
 make run                 # http://localhost:8000
 ```
-Sign-in links print in the terminal until an email service is wired in.
+Locally, sign-in links print in the terminal. Online, Supabase sends them: see [docs/deploy.md](docs/deploy.md).
 
 ## Check it
 ```
@@ -21,6 +21,7 @@ make lint
 
 ## Docs
 - [Product](docs/product.md): principles, non-goals, content and launch guide
+- [Deploy: Supabase and Render](docs/deploy.md): what it costs and the steps that need your accounts
 - [Design principles](docs/design-principles.md): the seven rules every screen is checked against, with sources
 - [Design system](docs/design-system.md): tokens, components, what each page carries and why
 - [Integrations](docs/integrations.md): what can be imported now, next, and never, with sources
@@ -35,4 +36,4 @@ make lint
 - Your year, per calendar year
 - No JavaScript, no third-party requests while reading, noindex everywhere
 
-Not deployed. Deploying needs a host and an email service, both under your own accounts.
+Not deployed yet. `render.yaml` and `supabase/migrations/` are ready; the steps that need your accounts are in [docs/deploy.md](docs/deploy.md).

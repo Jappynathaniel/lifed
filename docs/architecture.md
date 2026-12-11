@@ -1,7 +1,9 @@
 # Architecture
 
 ## Shape
-One Python process. FastAPI renders HTML on the server with Jinja2; there is **no JavaScript**. SQLite holds the data, a folder holds the media. ffmpeg cleans videos. That's the whole system, chosen so one person can run it for a few dollars a month or less.
+One Python process. FastAPI renders HTML on the server with Jinja2; there is **no JavaScript**. ffmpeg cleans videos. Two setups, same code:
+- **Local:** SQLite holds the data, a folder holds the media, sign-in links print in the terminal.
+- **Online:** Supabase holds the data (Postgres, with row level security), the media (a private Storage bucket, served by 5-minute signed links) and sends sign-in links (Supabase Auth). The app runs on Render's free plan from the Dockerfile. Setting `SUPABASE_URL` switches it over; see [deploy.md](deploy.md).
 
 ```
 lifed/
@@ -51,7 +53,7 @@ Removing a person or rotating the link takes effect on the next request. Media i
 | Someone invited leaves your life | Remove them; their session stops working on the next page |
 | Photo reveals where you live | Location removed on upload |
 | Email account of a guest is compromised | Out of scope; same as any magic-link app |
-| Server is taken | Data is plain SQLite + files. Use full-disk encryption and backups on the host |
+| Server is taken | Locally, plain SQLite + files: encrypt the disk. Online, data is in Supabase; the Render service holds only the keys, in its environment |
 
 ## Running it
 ```
@@ -59,14 +61,10 @@ cp .env.example .env        # set LIFED_OWNER_EMAIL
 make setup && make run      # http://localhost:8000
 make test && make lint
 ```
-Sign-in emails print to the console. Before real use, wire `send_email` in `app.py` to an email service.
+Sign-in emails print to the console locally. Online, Supabase Auth sends them.
 
-## Production checklist (not done; needs your yes)
-1. Pick a host. Cheapest that fits: a small VPS or Fly.io with a volume, using the Dockerfile.
-2. Email for sign-in links (Resend, Postmark or SES).
-3. HTTPS, then `LIFED_SECURE_COOKIES=1` and `LIFED_BASE_URL=https://…`.
-4. Nightly backup of `data/`.
-5. Postgres only if SQLite is ever outgrown; with one story it won't be.
+## Production
+`render.yaml` (Render, free plan, Docker) and `supabase/migrations/0001_lifed.sql` (tables, row level security, private bucket). Steps and costs: [deploy.md](deploy.md). Export the database from Supabase now and then as your own backup.
 
 ## If a second owner ever matters
 `own_story()` already looks up the story by owner email. Allow more owner emails, give each their own Story row, and keep every check as it is.

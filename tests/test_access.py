@@ -12,6 +12,8 @@ from PIL import Image
 from lifed.app import create_app
 from lifed.config import Settings
 
+from . import pg
+
 OWNER = "owner@example.com"
 FRIEND = "friend@example.com"
 STRANGER = "stranger@example.com"
@@ -19,8 +21,9 @@ STRANGER = "stranger@example.com"
 
 @pytest.fixture
 def env(tmp_path):
-    s = Settings(database_url=f"sqlite:///{tmp_path}/t.db", media_dir=str(tmp_path / "media"), print_emails=False,
-                 owner_email=OWNER)
+    # SQLite by default; set LIFED_TEST_POSTGRES to run every test on Postgres with the Supabase migration applied.
+    db = pg.fresh_database() if pg.ADMIN else f"sqlite:///{tmp_path}/t.db"
+    s = Settings(database_url=db, media_dir=str(tmp_path / "media"), print_emails=False, owner_email=OWNER)
     return create_app(s), s
 
 

@@ -5,9 +5,10 @@
 <main class="page col">
   <h1>Settings</h1>
 
+  {% if sharing %}
   <section class="group" id="people" aria-labelledby="people-h">
     <h2 id="people-h">Your people</h2>
-    <p>Only these people can open your story. They sign in with this email.</p>
+    <p>Only these people can open your story. Tell them to sign in at this site with the email you add here.</p>
     <form method="post" action="/me/people/invite" class="row">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="text" name="emails" placeholder="name@example.com" required aria-label="Emails to invite, separated by commas">
@@ -32,6 +33,13 @@
       {% if link_url %}<form method="post" action="/me/link"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="off"><button class="danger">Turn off</button></form>{% endif %}
     </div>
   </section>
+
+  {% else %}
+  <section class="group" id="people" aria-labelledby="people-h">
+    <h2 id="people-h">Sharing is off</h2>
+    <p>Only you can sign in. Invites and the private link appear here once sharing is turned on (LIFED_SHARING=on).</p>
+  </section>
+  {% endif %}
 
   <section class="group" id="activity" aria-labelledby="activity-h">
     <h2 id="activity-h">Your activity</h2>

@@ -1,2 +1,2 @@
 {% extends "base.html" %}
-{% block body %}<main class="page col signin"><h1>Sign in to Lifed</h1><form method="post" action="/auth/{{ token }}"><div class="form-end"><button class="block" type="submit">Continue</button></div></form></main>{% endblock %}
+{% block body %}<main class="page col signin"><span class="wordmark">Lifed</span><h1>Sign in to Lifed</h1><form method="post" action="{{ action }}">{% if token_hash is defined %}<input type="hidden" name="token_hash" value="{{ token_hash }}"><input type="hidden" name="kind" value="{{ kind }}">{% endif %}<div class="form-end"><button class="block" type="submit">Continue</button></div></form></main>{% endblock %}
