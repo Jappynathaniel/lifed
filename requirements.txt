@@ -3,5 +3,5 @@ starlette==1.7.0
 uvicorn==0.54.0
 Jinja2==3.1.6
 SQLAlchemy==2.1.10
-pillow==13.0.0.post1
+pillow==13.0.0
 python-multipart==0.0.32
