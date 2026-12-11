@@ -29,6 +29,9 @@ class FakeAuth:
     def verify(self, token_hash, kind):
         return self.links.pop(token_hash, None) if kind == "email" else None
 
+    def user_email(self, access_token):  # Supabase's default link: it checked the link and handed back a token
+        return self.links.get(access_token)
+
 
 def supa_env(tmp_path, sharing=True):
     db = pg.fresh_database() if pg.ADMIN else f"sqlite:///{tmp_path}/t.db"
@@ -66,6 +69,22 @@ def test_supabase_sign_in_only_for_allowed_emails(tmp_path):
     assert c.post("/auth/confirm", data={"token_hash": "hash-1", "kind": "email"}).status_code == 400
     assert c.post("/auth/confirm", data={"token_hash": "nope", "kind": "email"}).status_code == 400
     assert s.outbox == []  # Supabase sends sign-in emails, not the app
+
+
+def test_supabase_default_link_signs_in_through_the_page(tmp_path):
+    app, s = supa_env(tmp_path)
+    c = client(app)
+    c.post("/login", data={"email": OWNER})
+    token = [h for h, e in app.state.supa.links.items() if e == OWNER][-1]
+    page = c.get("/auth/confirm")  # the #access_token=... fragment stays in the browser
+    assert page.status_code == 200 and 'name="access_token"' in page.text and "/static/signin.js" in page.text
+    assert c.get("/static/signin.js").status_code == 200
+    assert "script-src 'self'" in page.headers["content-security-policy"]
+    assert client(app).post("/auth/confirm", data={"access_token": "made-up"}).status_code == 400
+    assert c.post("/auth/confirm", data={"access_token": token}).status_code == 303
+    assert c.get("/me").status_code == 200
+    app.state.supa.links["tok-stranger"] = STRANGER  # Supabase vouches for someone the owner never invited
+    assert client(app).post("/auth/confirm", data={"access_token": "tok-stranger"}).status_code == 400
 
 
 def test_sharing_off_means_only_the_owner_gets_in(tmp_path):

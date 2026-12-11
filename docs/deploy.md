@@ -29,9 +29,10 @@ Lifed runs as one small web service on **Render** and keeps everything on **Supa
 
 ### 3. Point Supabase sign-in at Render
 1. Supabase, **Authentication**, **URL Configuration**: Site URL = your Render address. Add `https://<your address>/auth/confirm` to Redirect URLs.
-2. **Authentication**, **Emails**, templates **Magic Link** and **Confirm signup**: replace the link in each with
+2. Optional, once you have custom SMTP (free plans can't edit templates): **Authentication**, **Emails**, templates **Magic Link** and **Confirm signup**: replace the link in each with
    `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`
    The link then opens a Lifed page with a Continue button, so email scanners that open links can't use it up.
+   Without this step, Supabase's default link still works: it lands on the same Continue page.
 
 ### 4. Sign in
 Open your Render address, enter your email, open the link, press Continue. You're on your story; **+ New** adds the first moment.

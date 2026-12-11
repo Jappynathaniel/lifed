@@ -177,7 +177,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["X-Frame-Options"] = "DENY"
         resp.headers["Content-Security-Policy"] = (
-            f"default-src 'self'; img-src 'self'{media_origin}; media-src 'self'{media_origin}; style-src 'self'; script-src 'none'; "
+            f"default-src 'self'; img-src 'self'{media_origin}; media-src 'self'{media_origin}; style-src 'self'; script-src 'self'; "
             "form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
             + ("; frame-src https://open.spotify.com" if getattr(request.state, "spotify_player", False) else "")
         )
@@ -249,19 +249,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with DB() as db:
             return s.sharing and st is not None and db.get(Grant, (st.id, email)) is not None
 
-    # Supabase's email links land here: /auth/confirm?token_hash=...&type=email
+    # Supabase's email links land here: /auth/confirm?token_hash=...&type=email from a custom template,
+    # or /auth/confirm#access_token=... from Supabase's default template.
     @app.get("/auth/confirm", response_class=HTMLResponse)
     def supa_confirm(request: Request, token_hash: str = "", type: str = "email"):
         if not app.state.supa:
             return not_found(request)
+        if not token_hash:
+            return TEMPLATES.TemplateResponse(request, "confirm.html", ctx(None, action="/auth/confirm",
+                                                                           from_fragment=True))
         return TEMPLATES.TemplateResponse(request, "confirm.html", ctx(None, action="/auth/confirm",
                                                                        token_hash=token_hash, kind=type))
 
     @app.post("/auth/confirm")
-    def supa_consume(request: Request, token_hash: str = Form(""), kind: str = Form("email")):
+    def supa_consume(request: Request, token_hash: str = Form(""), kind: str = Form("email"),
+                     access_token: str = Form("")):
         if not app.state.supa:
             return not_found(request)
-        email = norm_email(app.state.supa.verify(token_hash, kind) or "")
+        if access_token:
+            email = norm_email(app.state.supa.user_email(access_token) or "")
+        else:
+            email = norm_email(app.state.supa.verify(token_hash, kind) or "")
         if not email or not may_sign_in(email):
             return TEMPLATES.TemplateResponse(request, "link_expired.html", ctx(None), status_code=400)
         return start_session(email)

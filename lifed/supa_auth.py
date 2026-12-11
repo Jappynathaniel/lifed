@@ -2,9 +2,11 @@
 
 The app still decides who may sign in: it asks Supabase to email a link only to the owner and,
 when sharing is on, to people the owner invited. Supabase sends the email and later confirms the
-link; the app then starts its own session. The link points at /auth/confirm (set in Supabase's
-email templates), and opening it does nothing until the person presses Continue, so mail scanners
-that pre-open links can't use it up.
+link; the app then starts its own session. Two kinds of link come back to /auth/confirm:
+- a custom email template's ?token_hash=... link, which does nothing until the person presses Continue;
+- Supabase's default link (free plans can't edit templates), which Supabase checks itself and then sends
+  to /auth/confirm#access_token=...; a small script copies that token into the Continue form, and the
+  app asks Supabase whose token it is.
 """
 from __future__ import annotations
 
@@ -36,3 +38,12 @@ class SupabaseAuth:
             return None
         user = r.json().get("user") or {}
         return user.get("email")
+
+    def user_email(self, access_token: str) -> str | None:
+        """Returns the email behind a session token from Supabase's default link, or None."""
+        if not access_token:
+            return None
+        r = self.http.get(f"{self.base}/user", headers={**self.headers, "Authorization": f"Bearer {access_token}"})
+        if r.status_code != 200:
+            return None
+        return r.json().get("email")
