@@ -1,0 +1,7 @@
+{# Cover: whose story this is. The only place the identity colour appears. #}
+<header class="cover"><div class="wrap">
+  <h1>{{ story.title }}</h1>
+  {% if story.byline %}<p class="by">by {{ story.byline }}</p>{% endif %}
+  {% if story.intro %}<p class="intro">{{ story.intro }}</p>{% endif %}
+  {% if years %}<ul class="years" aria-label="Look back">{% for y in years %}<li><a href="{{ year_base }}/{{ y }}">Your year {{ y }}</a></li>{% endfor %}</ul>{% endif %}
+</div></header>

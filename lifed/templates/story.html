@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ story.title }}{% endblock %}
+{% block body %}
+{% if mode == 'guest' %}{% include "_top.html" %}{% else %}{% include "_link_bar.html" %}{% endif %}
+{% include "_cover.html" %}
+<main class="wrap story">
+  {% include "_story.html" %}
+  <p class="end">That's the story so far.</p>
+</main>
+{% endblock %}
